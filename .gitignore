@@ -1,1 +1,6 @@
 /target
+
+# Ignore local configuration secrets
+.env
+.env.local
+.env.*
