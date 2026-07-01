@@ -7,6 +7,7 @@ edition = "2021"
 axum = "0.7"
 tokio = { version = "1.0", features = ["full"] }
 sea-orm = { version = "1.0", features = ["sqlx-postgres", "runtime-tokio-rustls", "macros", "with-json"] }
+chrono = { version = "0.4", features = ["serde"] }
 shared_models = { path = "../shared_models" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
