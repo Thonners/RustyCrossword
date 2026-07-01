@@ -1,6 +1,9 @@
 use axum::{routing::get, Router};
 use std::net::SocketAddr;
 
+mod entities;
+
+
 #[tokio::main]
 async fn main() {
     // Initialize tracing
