@@ -4,4 +4,4 @@ default_platform = "web"
 public_dir = "public"
 
 [web.app]
-title = "Rusty Crossword"
+title = "Crossword Toolkit"
