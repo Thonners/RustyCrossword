@@ -51,16 +51,54 @@ async fn main() {
 
     let app = build_router(db);
 
-    // 3. Dynamic Port Configuration: Read PORT from env, or default to 3000
     let port_str = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
     let port: u16 = port_str
         .parse()
         .expect("❌ PORT environment variable must be a valid number (e.g., 3000)");
 
-    // 4. Bind to the dynamic address configuration
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     tracing::info!("📡 Axum server listening on {}", addr);
+
     // 5. Start the HTTP server
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    
+    // Pass the updated tracing-powered shutdown signal handler to axum
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .unwrap();
+
+    // Final clean log entry as the process exits the main thread loop safely
+    tracing::info!("👋 Crossword toolkit backend cleanly terminated. All connection pools drained.");
+}
+
+/// Helper function that listens for termination signals from the OS using tracing
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("failed to install signal handler")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {
+            // Logged when a user hits Ctrl+C in their terminal locally
+            tracing::warn!("🛑 Ctrl+C signal intercepted! Initiating graceful application shutdown pool cleanup...");
+        },
+        _ = terminate => {
+            // Logged when your cloud hosting service sends an automated SIGTERM container exit signal
+            tracing::warn!("⚙️ SIGTERM signal received from OS! Gracefully stopping active workers...");
+        },
+    }
 }
