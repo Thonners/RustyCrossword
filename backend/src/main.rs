@@ -12,7 +12,7 @@ pub struct AppState {
     pub db: DatabaseConnection,
 }
 
-/// Build the application router.  Accepts a [`DatabaseConnection`] so this
+/// Build the application router. Accepts a [`DatabaseConnection`] so this
 /// function can also be called from integration tests with an in-memory DB.
 pub fn build_router(db: DatabaseConnection) -> Router {
     Router::new()
@@ -29,22 +29,38 @@ async fn main() {
     // Initialize tracing
     tracing_subscriber::fmt::init();
 
-    // TODO: read DATABASE_URL from the environment and establish a real
-    //       connection pool.  Placeholder until the DB bootstrap PR lands.
-    //
-    // let db_url = std::env::var("DATABASE_URL")
-    //     .expect("DATABASE_URL must be set");
-    // let db: DatabaseConnection = sea_orm::Database::connect(&db_url).await
-    //     .expect("Failed to connect to database");
+    // Load environment variables
+    if let Err(e) = dotenvy::dotenv() {
+        tracing::warn!("Could not load .env file: {}. Falling back to system env.", e);
+    }
 
-    // For now we use a disconnected mock connection so the binary compiles and
-    // the health-check route is reachable without a live Postgres instance.
-    let db: DatabaseConnection = sea_orm::DatabaseConnection::Disconnected;
+    // 1. Fetch the Database URL
+    let db_url = std::env::var("DATABASE_URL")
+        .expect("❌ Environment validation failed: DATABASE_URL must be set");
+
+    // 2. Establish and test the DB connection
+    let db: DatabaseConnection = match sea_orm::Database::connect(&db_url).await {
+        Ok(connection) => {
+            println!("🚀 Database connection successful!");
+            connection
+        }
+        Err(err) => {
+            panic!("❌ Failed to connect to the database! Error details: {:?}", err);
+        }
+    };
 
     let app = build_router(db);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
-    tracing::info!("listening on {}", addr);
+    // 3. Dynamic Port Configuration: Read PORT from env, or default to 3000
+    let port_str = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
+    let port: u16 = port_str
+        .parse()
+        .expect("❌ PORT environment variable must be a valid number (e.g., 3000)");
+
+    // 4. Bind to the dynamic address configuration
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    tracing::info!("📡 Axum server listening on {}", addr);
+    // 5. Start the HTTP server
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
